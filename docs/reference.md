@@ -12,10 +12,12 @@ in the [README](../README.md).
 
 ## The accounts file
 
-Mounted read-only at `/config/accounts.json` (see `compose.yaml`). JSON,
-parsed with `encoding/json`, expanded against the process environment before
-parsing so `${VAR}` in any string value is replaced with the environment
-variable of that name. This is how secrets stay out of the file. An account
+Mounted read-only at `/config/accounts.json` (see `compose.yaml`). Alternatively,
+put the same JSON in `ACCOUNTS_JSON`; a non-empty value takes precedence over
+the file. Both sources are parsed with `encoding/json`, then supported string
+fields are expanded against the process environment so `${VAR}` is replaced
+with the environment variable of that name. Expansion after parsing preserves
+quotes and backslashes in secrets. This is how secrets stay out of the file. An account
 can instead name a command with `pass_cmd`; then the secret stays out of the
 environment too:
 
@@ -50,13 +52,14 @@ Per-account keys:
 
 An account name must be unique. With no accounts file, or an empty
 `accounts` array, the server still starts and the `status` tool says so;
-add the file and restart.
+configure accounts and restart.
 
 ## Environment variables
 
 | Variable | Required | Default | Meaning |
 |---|---|---|---|
-| `CONFIG` | yes | — | Path to the accounts file. |
+| `CONFIG` | unless `ACCOUNTS_JSON` is set | — | Path to the accounts file. |
+| `ACCOUNTS_JSON` | no | — | Accounts JSON in the same format as the file. A non-empty value takes precedence; invalid values fail startup. |
 | `MAILDIR` | yes | — | Maildir root; each account gets a subdirectory. |
 | `INDEX` | yes | — | notmuch/Xapian index directory. |
 | `PUBLIC_URL` | no | — | The external URL the server is reached at, exactly as a client will use it (a trailing slash, if any, is stripped). Used in OAuth metadata and must match what you type into the client. Unset means no HTTP listener and no OAuth: local sessions only, over `stdio`. |
@@ -66,8 +69,8 @@ add the file and restart.
 | `LISTEN_ADDR` | no | `:8080` | Address the HTTP server binds. |
 | `INIT_MIRROR` | no | unset | Set to `1` to sync into an empty directory that is not a mount point. Not needed with compose, where `/mail` is a volume. |
 
-`CONFIG`, `MAILDIR` and `INDEX` are required; the process refuses to start
-without them. `PUBLIC_URL` is optional: leave it unset and the process runs
+`MAILDIR` and `INDEX` are required, as is either `CONFIG` or a non-empty
+`ACCOUNTS_JSON`; the process refuses to start without them. `PUBLIC_URL` is optional: leave it unset and the process runs
 with no HTTP listener and no OAuth, serving only the `stdio` bridge. Set it,
 and `OAUTH_PASSPHRASE` becomes required too; the OAuth layer fails to start
 without it in that case.

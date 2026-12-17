@@ -1,0 +1,28 @@
+# Portainer Docker Standalone stack deployed from this Git repository.
+# Portainer generates stack.env from its stack environment variables.
+services:
+  your-mail-mcp:
+    image: your-mail-mcp:portainer
+    build: .
+    pull_policy: build
+    command: serve
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${HOST_PORT:-8080}:8080"
+    env_file:
+      - stack.env
+    environment:
+      # Override env_file interpolation so ${PASSWORD_VAR} inside this JSON
+      # reaches the application literally; it expands fields after JSON parsing.
+      ACCOUNTS_JSON: ${ACCOUNTS_JSON:?Set ACCOUNTS_JSON in Portainer}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      OAUTH_PASSPHRASE: ${OAUTH_PASSPHRASE:-}
+      SYNC_INTERVAL: ${SYNC_INTERVAL:-10m}
+      SYNC_TIMEOUT: ${SYNC_TIMEOUT:-1h}
+    volumes:
+      - mail:/mail
+      - index:/index
+
+volumes:
+  mail:
+  index:

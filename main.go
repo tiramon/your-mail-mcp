@@ -80,8 +80,8 @@ func expandBracedEnv(s string) string {
 	})
 }
 
-// loadConfig reads the accounts file, expands ${VAR} references against the
-// environment so secrets never sit in the file, then validates and defaults.
+// loadConfig reads ACCOUNTS_JSON when non-empty, otherwise the accounts file.
+// Both sources use the same expansion, validation and defaults.
 //
 // Expansion runs after JSON is parsed, one string field at a time, not by
 // splicing text into the raw file before parsing it. A spliced-in secret
@@ -90,18 +90,24 @@ func expandBracedEnv(s string) string {
 // field sidesteps that entirely; the substituted value never has to be valid
 // JSON, only a valid Go string.
 func loadConfig(path string) (*Config, error) {
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		// No accounts file is a legal way to start: the server answers every
-		// tool and status explains what to configure.
-		return &Config{}, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("accounts file: %w", err)
+	raw := []byte(os.Getenv("ACCOUNTS_JSON"))
+	source := "ACCOUNTS_JSON"
+	if len(raw) == 0 {
+		source = "accounts file"
+		var err error
+		raw, err = os.ReadFile(path)
+		if errors.Is(err, os.ErrNotExist) {
+			// No accounts file is a legal way to start: the server answers every
+			// tool and status explains what to configure.
+			return &Config{}, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", source, err)
+		}
 	}
 	var cfg Config
 	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return nil, fmt.Errorf("accounts file: %w", err)
+		return nil, fmt.Errorf("%s: %w", source, err)
 	}
 	seen := map[string]bool{}
 	for i := range cfg.Accounts {
@@ -213,10 +219,13 @@ func loadEnv() (*env, error) {
 		SyncTimeout:  time.Hour,
 		InitMirror:   os.Getenv("INIT_MIRROR") == "1",
 	}
-	for name, v := range map[string]string{"CONFIG": e.Config, "MAILDIR": e.Maildir, "INDEX": e.Index} {
+	for name, v := range map[string]string{"MAILDIR": e.Maildir, "INDEX": e.Index} {
 		if v == "" {
 			return nil, fmt.Errorf("%s is required", name)
 		}
+	}
+	if e.Config == "" && os.Getenv("ACCOUNTS_JSON") == "" {
+		return nil, fmt.Errorf("CONFIG or ACCOUNTS_JSON is required")
 	}
 	if e.ListenAddr == "" {
 		e.ListenAddr = ":8080"

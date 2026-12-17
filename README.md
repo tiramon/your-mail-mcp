@@ -280,6 +280,69 @@ codex mcp login your-mail
 
 </details>
 
+## Deploy from Git with Portainer
+
+For a Portainer **Docker Standalone** environment, create a stack from a Git
+repository and select `compose.portainer.yaml` as the Compose path. Select the
+branch or commit containing this file. The stack builds the image from the
+repository's Dockerfile; it does not need an `accounts.json` on the Docker
+host. Building requires Portainer and its Docker environment to support Compose
+builds. `pull_policy: build` rebuilds from the selected checkout instead of
+pulling an unrelated image. A registry image can be substituted if builds are
+not available.
+
+In Portainer's stack **Environment variables**, add these values (replace the
+examples). Include the outer single quotes: Portainer writes the values into
+`stack.env`, which Compose parses as an env file. The quotes keep `${WORK_PASS}`
+inside the JSON for the application to expand *after* JSON parsing, and keep
+literal `$` characters in passwords from being interpreted by Compose.
+
+| Variable | Example Portainer value |
+|---|---|
+| `ACCOUNTS_JSON` | `'{"accounts":[{"name":"work","host":"imap.example.org","user":"me@example.org","password":"${WORK_PASS}"}]}'` |
+| `WORK_PASS` | `'your-imap-app-password'` |
+| `OAUTH_PASSPHRASE` | `'a-long-random-passphrase'` |
+| `PUBLIC_URL` | `https://mcp.example.org` |
+| `SYNC_INTERVAL` | `10m` (optional) |
+| `SYNC_TIMEOUT` | `1h` (optional) |
+| `HOST_PORT` | `8080` (optional) |
+| `BIND_ADDRESS` | `127.0.0.1` (optional) |
+
+Add further accounts to `ACCOUNTS_JSON` using the same fields as
+`accounts.example.json`, and add their referenced password variables in
+Portainer. `stack.env` passes all stack variables to the container, so no
+Compose change is needed for additional accounts. Values are env-file syntax:
+for a literal single quote inside a single-quoted value, use `\'`. JSON syntax
+also applies inside `ACCOUNTS_JSON`, so literal quotes and backslashes in JSON
+strings must be JSON-escaped. Prefer password references to putting passwords
+directly in JSON.
+
+`ACCOUNTS_JSON`, when non-empty, takes precedence over `CONFIG`. Its JSON is
+validated exactly like the file; invalid JSON or invalid accounts stop the
+server instead of falling back to the file. When it is absent or empty, the
+existing `CONFIG` file behavior is unchanged.
+
+The Compose file maps `/mail` and `/index` to persistent Docker volumes. The
+index volume also holds OAuth state. A new stack normally creates new volumes
+and starts a new mirror; to migrate an existing installation, stop the old
+instance and explicitly reuse or copy **both** volumes before starting the
+new one. Do not delete volumes with `docker compose down -v`.
+
+The default port binding is loopback-only for a reverse proxy on the same
+Docker host. Set `BIND_ADDRESS` appropriately if your proxy is on another
+machine, and protect any externally reachable endpoint with HTTPS and the
+OAuth passphrase. `PUBLIC_URL` must be the public HTTPS origin. Stack
+environment variables, including passwords, are visible to Portainer/Docker
+administrators and may be stored in Portainer's stack configuration and its
+generated `stack.env`; they are not Docker secrets. Restrict access to both.
+The application also writes a private temporary mbsync configuration containing
+literal account passwords unless `pass_cmd` is used.
+
+`env_file: stack.env` is a Portainer convention for Docker Standalone and is
+not a portable Docker Swarm secret mechanism. For Swarm, use a suitable
+Compose definition that passes variables explicitly or a separate secret
+management solution.
+
 ## Run it on a server
 
 Pick this when the mirror should stay up whether or not your machine is on.
